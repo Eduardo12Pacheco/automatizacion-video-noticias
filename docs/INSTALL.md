@@ -364,6 +364,7 @@ Valores útiles:
 | `LLM` | `ollama` | Adaptador de modelo local; `openai` es opcional y está desactivado por defecto |
 | `OLLAMA_MODEL` | `qwen2.5:3b-instruct` | Modelo local con soporte para español |
 | `ARTICLE_EXTRACTOR` | `trafilatura` | Extracción local de artículos |
+| `ARTICLE_EXTRACT_ALLOWED_HOSTS` | vacío | Solo para pruebas: hosts exactos (sin IP ni comodines) que el extractor acepta aunque no sean públicos. Dejar vacío en producción: cada host listado queda fuera de la protección SSRF. |
 | `IMAGE_SEARCH` | `searxng` | Búsqueda local de imágenes, con respaldo en Wikimedia |
 | `NOTIFY` | `console` | Notificaciones locales; `smtp` usa Mailpit/Gmail |
 | `WORKFLOW` | `disabled` | Perfil opcional de orquestación con n8n |

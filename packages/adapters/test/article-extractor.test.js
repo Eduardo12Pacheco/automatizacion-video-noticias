@@ -50,3 +50,63 @@ test('TrafilaturaArticleExtractor blocks private and single-label article URLs b
   );
   assert.equal(spawned, false);
 });
+
+test('TrafilaturaArticleExtractor lets an exact allowlisted host through without the public-address check', async () => {
+  const calls = [];
+  const adapter = new TrafilaturaArticleExtractor({
+    allowedHosts: ['e2e-fixtures'],
+    resolver: async () => ['172.18.0.5'],
+    runCommand: async (options) => { calls.push(options); return { main_content: 'Cuerpo' }; },
+  });
+
+  const result = await adapter.extract({ url: 'http://e2e-fixtures:8000/aurenia-mediocampo.html' });
+
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].args, ['extract', 'http://e2e-fixtures:8000/aurenia-mediocampo.html']);
+  assert.equal(result.article.main_content, 'Cuerpo');
+});
+
+test('TrafilaturaArticleExtractor keeps blocking internal hosts when no allowlist is configured', async () => {
+  let spawned = false;
+  const adapter = new TrafilaturaArticleExtractor({
+    resolver: async () => ['172.18.0.5'],
+    runCommand: async () => { spawned = true; return { main_content: 'x' }; },
+  });
+  await assert.rejects(() => adapter.extract({ url: 'http://e2e-fixtures:8000/a.html' }), /not a public http\(s\) destination/);
+  assert.equal(spawned, false);
+});
+
+test('TrafilaturaArticleExtractor allowlist matches only the exact host over http(s)', async () => {
+  let spawned = false;
+  const adapter = new TrafilaturaArticleExtractor({
+    allowedHosts: ['e2e-fixtures', '169.254.169.254', '127.0.0.1', '*.example.com', ''],
+    resolver: async () => ['10.0.0.7'],
+    runCommand: async () => { spawned = true; return { main_content: 'x' }; },
+  });
+  const blocked = [
+    'http://sub.e2e-fixtures:8000/a.html',
+    'http://e2e-fixtures.evil.com/a.html',
+    'http://e2e-fixtures-2:8000/a.html',
+    'http://e2e-fixtures@169.254.169.254/latest/meta-data/',
+    'http://169.254.169.254/latest/meta-data/',
+    'http://127.0.0.1:8000/a.html',
+    'http://news.example.com/a.html',
+    'file://e2e-fixtures/etc/passwd',
+    'ftp://e2e-fixtures/a.html',
+  ];
+  for (const url of blocked) {
+    await assert.rejects(() => adapter.extract({ url }), /not a public http\(s\) destination/, url);
+  }
+  assert.equal(spawned, false);
+});
+
+test('TrafilaturaArticleExtractor allowlist is case-insensitive and ignores a trailing dot', async () => {
+  let calls = 0;
+  const adapter = new TrafilaturaArticleExtractor({
+    allowedHosts: [' E2E-Fixtures. '],
+    resolver: async () => ['172.18.0.5'],
+    runCommand: async () => { calls += 1; return { main_content: 'x' }; },
+  });
+  await adapter.extract({ url: 'http://e2e-fixtures:8000/a.html' });
+  assert.equal(calls, 1);
+});

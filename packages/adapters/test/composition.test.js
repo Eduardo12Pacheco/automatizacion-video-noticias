@@ -93,3 +93,14 @@ test('createAdaptersFromEnv supports the deterministic demo adapters', async () 
   assert.ok(completion.text.split(/\s+/).length >= 120);
   assert.equal(completion.provider, 'demo');
 });
+
+test('createAdaptersFromEnv leaves the article SSRF allowlist empty unless ARTICLE_EXTRACT_ALLOWED_HOSTS is set', () => {
+  const closed = createAdaptersFromEnv({ env: {}, fetchImpl: async () => ({}) });
+  assert.equal(closed.articleExtractor.allowedHosts.size, 0);
+
+  const open = createAdaptersFromEnv({
+    env: { ARTICLE_EXTRACT_ALLOWED_HOSTS: 'e2e-fixtures, 169.254.169.254,*.internal' },
+    fetchImpl: async () => ({}),
+  });
+  assert.deepEqual([...open.articleExtractor.allowedHosts], ['e2e-fixtures']);
+});

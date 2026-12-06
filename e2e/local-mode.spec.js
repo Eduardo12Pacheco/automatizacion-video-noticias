@@ -145,6 +145,9 @@ function configureDiscoveryFeed() {
       NEWSROOM_MODE: 'local',
       NEWS_DISCOVERY_FEED_URL: FIXTURE_FEED_URL,
       NEWS_DISCOVERY_PLAYERS: JSON.stringify([FIXTURE_PLAYER]),
+      // The fixture articles live on an internal Docker host, which the
+      // extractor's SSRF guard rejects unless it is allowlisted exactly.
+      ARTICLE_EXTRACT_ALLOWED_HOSTS: FIXTURE_SERVICE,
     }),
   });
 }

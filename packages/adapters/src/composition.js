@@ -82,6 +82,7 @@ export function createAdaptersFromEnv({
       pythonBin,
       scriptPath: env.LOCAL_ADAPTER_SCRIPT || undefined,
       timeoutMs: intEnv(env, 'ARTICLE_EXTRACT_TIMEOUT_MS', 60_000),
+      allowedHosts: env.ARTICLE_EXTRACT_ALLOWED_HOSTS || '',
       ...(runCommand ? { runCommand } : {}),
     });
   }

@@ -47,6 +47,8 @@ x-api-base: &api-base
     NEWS_DISCOVERY_FEED_URL: ${NEWS_DISCOVERY_FEED_URL:-}
     NEWS_DISCOVERY_PLAYERS: ${NEWS_DISCOVERY_PLAYERS:-}
     ARTICLE_EXTRACTOR: ${ARTICLE_EXTRACTOR:-trafilatura}
+    # SSRF guard exemption for offline test fixtures only; leave empty in production.
+    ARTICLE_EXTRACT_ALLOWED_HOSTS: ${ARTICLE_EXTRACT_ALLOWED_HOSTS:-}
     IMAGE_SEARCH: ${IMAGE_SEARCH:-searxng}
     SEARXNG_URL: http://searxng:8080
     IMAGE_SEARCH_WIKIMEDIA: ${IMAGE_SEARCH_WIKIMEDIA:-true}
