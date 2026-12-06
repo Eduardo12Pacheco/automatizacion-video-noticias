@@ -71,3 +71,74 @@ def test_extract_article_rejects_private_and_single_label_urls():
     for url in ("http://127.0.0.1:1/nota", "http://10.0.0.7/nota", "http://approval-editor:3042/nota"):
         with pytest.raises(RuntimeError, match="trafilatura_blocked_url"):
             extract_article(url)
+
+
+def _record_public_checks(monkeypatch):
+    import newsroom_local_adapters.cli as cli
+    from newsroom_media.url_guard import BlockedUrlError
+
+    checked: list[str] = []
+
+    def fake_assert(url, **_kwargs):
+        checked.append(url)
+        raise BlockedUrlError("url host is not public")
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def read(self):
+            return b"<html><body>fixture</body></html>"
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            return FakeResponse()
+
+    monkeypatch.setattr(cli, "assert_public_url", fake_assert)
+    monkeypatch.setattr(cli, "build_guarded_opener", lambda **_kw: FakeOpener())
+    return cli, checked
+
+
+def test_download_html_skips_the_public_check_only_for_an_exact_allowlisted_host(monkeypatch):
+    cli, checked = _record_public_checks(monkeypatch)
+    monkeypatch.setenv("ARTICLE_EXTRACT_ALLOWED_HOSTS", " E2E-Fixtures. ")
+
+    html = cli._download_html("http://e2e-fixtures:8000/aurenia-mediocampo.html")
+
+    assert "fixture" in html
+    assert checked == []
+
+
+def test_download_html_keeps_the_public_check_without_an_allowlist(monkeypatch):
+    from newsroom_media.url_guard import BlockedUrlError
+
+    cli, checked = _record_public_checks(monkeypatch)
+    monkeypatch.delenv("ARTICLE_EXTRACT_ALLOWED_HOSTS", raising=False)
+
+    with pytest.raises(BlockedUrlError):
+        cli._download_html("http://e2e-fixtures:8000/a.html")
+    assert checked == ["http://e2e-fixtures:8000/a.html"]
+
+
+def test_download_html_allowlist_never_matches_other_hosts_ips_or_userinfo(monkeypatch):
+    from newsroom_media.url_guard import BlockedUrlError
+
+    cli, checked = _record_public_checks(monkeypatch)
+    monkeypatch.setenv("ARTICLE_EXTRACT_ALLOWED_HOSTS", "e2e-fixtures,169.254.169.254,127.0.0.1,*.example.com,")
+    urls = [
+        "http://sub.e2e-fixtures:8000/a.html",
+        "http://e2e-fixtures.evil.com/a.html",
+        "http://e2e-fixtures-2:8000/a.html",
+        "http://e2e-fixtures@169.254.169.254/latest/meta-data/",
+        "http://user:pass@e2e-fixtures:8000/a.html",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://127.0.0.1:8000/a.html",
+        "http://news.example.com/a.html",
+    ]
+    for url in urls:
+        with pytest.raises(BlockedUrlError):
+            cli._download_html(url)
+    assert checked == urls

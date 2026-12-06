@@ -12,7 +12,9 @@ Node adapter can surface a typed error instead of parsing tracebacks.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
+import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -46,6 +48,30 @@ def _document_id(payload: dict[str, Any]) -> str:
     return "doc-" + hashlib.sha256(seed.encode("utf-8")).hexdigest()[:20]
 
 
+_HOSTNAME = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
+
+
+def _allowed_hosts() -> frozenset[str]:
+    """Hosts exempt from the initial public-address check, for offline test fixtures.
+
+    Read from ARTICLE_EXTRACT_ALLOWED_HOSTS (comma-separated, empty by default).
+    Only plain hostnames are kept: IP literals, wildcards and empty entries are
+    dropped, so the allowlist can never open an address such as 169.254.169.254.
+    """
+    hosts = set()
+    for entry in os.environ.get("ARTICLE_EXTRACT_ALLOWED_HOSTS", "").split(","):
+        host = entry.strip().lower().rstrip(".")
+        if not host or not _HOSTNAME.match(host):
+            continue
+        try:
+            ipaddress.ip_address(host)
+            continue
+        except ValueError:
+            pass
+        hosts.add(host)
+    return frozenset(hosts)
+
+
 def _download_html(url: str, *, timeout_seconds: float = 30.0) -> str:
     """Fetch a public article page with the standard library.
 
@@ -60,7 +86,14 @@ def _download_html(url: str, *, timeout_seconds: float = 30.0) -> str:
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         raise RuntimeError("trafilatura_invalid_url")
-    assert_public_url(url)
+    allowlisted = (
+        not parsed.username
+        and not parsed.password
+        and (parsed.hostname or "").rstrip(".") in _allowed_hosts()
+    )
+    if not allowlisted:
+        assert_public_url(url)
+    # Redirects are re-checked by the guarded opener even for an allowlisted host.
     request = Request(url, headers={"user-agent": "newsroom-local-extractor/1.0", "accept": "text/html,*/*"})
     opener = build_guarded_opener()
     with opener.open(request, timeout=timeout_seconds) as response:  # noqa: S310 - guarded above
