@@ -53,6 +53,18 @@ class ComposeStackTests(unittest.TestCase):
         self.assertEqual(env["LLM"], "${LLM:-ollama}")
         self.assertIn("DATABASE_URL", env)
 
+    def test_gateway_and_workers_resolve_the_same_basic_auth_credentials(self) -> None:
+        # The workers default the Basic-auth user; if the gateway only reads
+        # it from the env file, it sends no Authorization header and every
+        # proxied call fails with 401 while the workers stay healthy.
+        api = self.services["api"]["environment"]
+        tts = self.services["tts-worker"]["environment"]
+        subtitles = self.services["subtitles"]["environment"]
+        self.assertEqual(api["API_GATEWAY_TTS_BASIC_USER"], tts["TTS_WORKER_BASIC_USER"])
+        self.assertEqual(api["API_GATEWAY_TTS_BASIC_PASS"], tts["TTS_WORKER_BASIC_PASS"])
+        self.assertEqual(api["API_GATEWAY_SUBTITLES_BASIC_USER"], subtitles["SUBTITLES_REMOTE_BASIC_USER"])
+        self.assertEqual(api["API_GATEWAY_SUBTITLES_BASIC_PASS"], subtitles["SUBTITLES_REMOTE_BASIC_PASS"])
+
     def test_e2e_fixture_service_is_opt_in_and_serves_three_articles(self) -> None:
         fixtures = self.services["e2e-fixtures"]
         self.assertEqual(fixtures.get("profiles"), ["e2e"])
