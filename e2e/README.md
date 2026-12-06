@@ -64,8 +64,8 @@ cp e2e/.env.example e2e/.env.local
 export NEWSROOM_ENV_FILE=e2e/.env.local
 export E2E_COMPOSE_ENV=e2e/.env.local
 docker compose --env-file "$E2E_COMPOSE_ENV" --profile local run --rm model-init
-docker compose --env-file "$E2E_COMPOSE_ENV" --profile local run --rm --no-deps --entrypoint /bin/ollama \
-  ollama pull qwen2.5:3b-instruct
+docker compose --env-file "$E2E_COMPOSE_ENV" --profile local up -d --wait ollama
+docker compose --env-file "$E2E_COMPOSE_ENV" --profile local exec -T ollama /bin/ollama pull qwen2.5:3b-instruct
 docker compose --env-file "$E2E_COMPOSE_ENV" --profile local --profile e2e up -d --build postgres searxng \
   mailpit demo-worker approval-editor ollama asr-worker tts-worker subtitles \
   renderer e2e-fixtures api panel

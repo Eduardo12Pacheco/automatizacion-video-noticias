@@ -48,7 +48,9 @@ jobs:
       - name: Download the local models
         run: |
           docker compose --env-file e2e/.env.local --profile local run --rm model-init
-          docker compose --env-file e2e/.env.local --profile local run --rm --no-deps --entrypoint /bin/ollama ollama pull qwen2.5:3b-instruct
+          # `ollama pull` is a client call: it needs a running `ollama serve`.
+          docker compose --env-file e2e/.env.local --profile local up -d --wait ollama
+          docker compose --env-file e2e/.env.local --profile local exec -T ollama /bin/ollama pull qwen2.5:3b-instruct
       - name: Start the local stack
         run: |
           docker compose --env-file e2e/.env.local --profile local --profile e2e up -d --build postgres searxng mailpit demo-worker approval-editor ollama asr-worker tts-worker subtitles renderer e2e-fixtures api panel
