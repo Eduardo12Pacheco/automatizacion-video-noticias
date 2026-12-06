@@ -65,6 +65,11 @@ function draftScriptHandler({ draftScript, repository, retry, logger, getQueue }
     const attempt = Number.isSafeInteger(payload.attempt) && payload.attempt > 1 ? payload.attempt : 1;
     if (attempt > 1 && retry.delayMs > 0) await sleep(retry.delayMs);
     const result = await draftScript.execute(payload);
+    if (result?.status === 'failed' || result?.status === 'skipped') {
+      // A failed or unclaimable draft resolves without throwing, so the queue
+      // would record it as completed with no trace in the logs.
+      logger?.error?.(`draft-script ${result.status}`, { id_noticia: payload.id_noticia, attempt, error: result.error ?? result.reason ?? null });
+    }
     if (result?.status !== 'retry_later') return result;
     if (attempt < retry.maxAttempts) {
       logger?.warn?.('draft-script will retry', { id_noticia: payload.id_noticia, attempt, max_attempts: retry.maxAttempts, error: result.error });

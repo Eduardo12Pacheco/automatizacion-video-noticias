@@ -263,7 +263,19 @@ test('local mode discovers its own feed, drafts with a real LLM and renders audi
     const draft = await waitFor(async () => {
       const payload = await json(await request.get('/panel/read-models/scripts/drafts'));
       return (payload.drafts || []).find((item) => item.cluster_id === clusterId) || null;
-    }, { timeout: 12 * 60_000, message: 'the real LLM did not produce a script draft' });
+    }, { timeout: 12 * 60_000, message: 'the real LLM did not produce a script draft' }).catch(async (error) => {
+      // Name the job state in the failure, so a red run says whether the job
+      // failed, waits to retry, or was never claimed.
+      const queue = await json(await request.get('/panel/read-models/approval/queue')).catch(() => null);
+      const jobs = (queue?.items || []).filter((item) => item.cluster_id === clusterId || item.id_noticia === sourceId);
+      throw new Error(`${error.message}; script jobs: ${JSON.stringify(jobs.map((job) => ({
+        id_noticia: job.id_noticia,
+        cluster_id: job.cluster_id,
+        status: job.status,
+        progress: job.progress,
+        last_error: job.last_error,
+      })))}`);
+    });
     timings.ollama_draft_ms = Date.now() - draftStarted;
 
     const draftText = String(draft.guion_editado || draft.guion_draft || '').trim();

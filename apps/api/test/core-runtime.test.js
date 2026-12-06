@@ -166,4 +166,18 @@ describe('core runtime draft-script retries', () => {
     assert.equal((await repository.getPendingScriptDrafts()).length, 0);
     assert.ok(logs.some(([level]) => level === 'error'));
   });
+
+  it('logs a draft job that fails without throwing', async () => {
+    const repository = new InMemoryRepository();
+    await approvedNews(repository);
+    const { runtime, logs } = runtimeWith(repository, [''], { maxAttempts: 3, delayMs: 0 });
+
+    runtime.jobQueue.enqueue('draft-script', { id_noticia: 'news-1' });
+    const jobs = await runtime.jobQueue.drain();
+
+    assert.equal(jobs.at(-1).result.status, 'failed');
+    assert.ok(logs.some(([level, message, meta]) => level === 'error'
+      && message === 'draft-script failed'
+      && meta.error === 'The model returned empty content'));
+  });
 });
