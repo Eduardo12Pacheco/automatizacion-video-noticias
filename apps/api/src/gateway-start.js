@@ -90,6 +90,10 @@ export function startGateway({
         feedUrl: String(process.env.NEWS_DISCOVERY_FEED_URL || '').trim(),
         players: parseDiscoveryPlayers(process.env.NEWS_DISCOVERY_PLAYERS),
       },
+      draftRetry: {
+        maxAttempts: process.env.DRAFT_RETRY_MAX_ATTEMPTS,
+        delayMs: process.env.DRAFT_RETRY_DELAY_MS,
+      },
       logger: console,
     });
     runtimeScheduler = runtime.scheduler;

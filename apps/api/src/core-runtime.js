@@ -40,12 +40,50 @@ function withDefaults(adapter, methods) {
   return output;
 }
 
+const DEFAULT_DRAFT_RETRY = { maxAttempts: 3, delayMs: 15_000 };
+
+function resolveDraftRetry({ maxAttempts, delayMs } = {}) {
+  const attempts = Number(maxAttempts);
+  const delay = Number(delayMs);
+  return {
+    maxAttempts: Number.isSafeInteger(attempts) && attempts >= 1 ? attempts : DEFAULT_DRAFT_RETRY.maxAttempts,
+    delayMs: Number.isFinite(delay) && delay >= 0 ? delay : DEFAULT_DRAFT_RETRY.delayMs,
+  };
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * DraftScript reports "retry_later" for temporary model problems (an
+ * overloaded provider or a draft outside the word range) and puts the job
+ * back to pending. The n8n original re-polled pending jobs on a cron; here the
+ * queued handler re-enqueues itself a bounded number of times and then fails
+ * the job with the last error, so a job can never stay pending forever.
+ */
+function draftScriptHandler({ draftScript, repository, retry, logger, getQueue }) {
+  return async (payload = {}) => {
+    const attempt = Number.isSafeInteger(payload.attempt) && payload.attempt > 1 ? payload.attempt : 1;
+    if (attempt > 1 && retry.delayMs > 0) await sleep(retry.delayMs);
+    const result = await draftScript.execute(payload);
+    if (result?.status !== 'retry_later') return result;
+    if (attempt < retry.maxAttempts) {
+      logger?.warn?.('draft-script will retry', { id_noticia: payload.id_noticia, attempt, max_attempts: retry.maxAttempts, error: result.error });
+      getQueue().enqueue('draft-script', { ...payload, attempt: attempt + 1 });
+      return result;
+    }
+    const error = `Gave up after ${attempt} attempts: ${result.error}`;
+    logger?.error?.('draft-script failed', { id_noticia: payload.id_noticia, attempt, error });
+    const job = await repository.failScriptJob({ idNoticia: payload.id_noticia, error });
+    return { status: 'failed', error, job };
+  };
+}
+
 /**
  * Composition root for the core use cases. It injects the local adapters
  * (Ollama, trafilatura, SearXNG, python-docx, …); without them the API still
  * serves read models and fails write endpoints with a clear 503.
  */
-export function createCoreRuntime({ repository, adapters = {}, discovery = {}, now = () => new Date(), logger = console } = {}) {
+export function createCoreRuntime({ repository, adapters = {}, discovery = {}, draftRetry = {}, now = () => new Date(), logger = console } = {}) {
   if (!repository) throw new Error('repository is required');
   const llm = adapters.llm || null;
   const newsSource = withDefaults(adapters.newsSource, ['fetchFeed']);
@@ -97,7 +135,13 @@ export function createCoreRuntime({ repository, adapters = {}, discovery = {}, n
       'refresh-search': (payload) => refreshSearch.processRun(payload.run_id, { window: payload.window }),
       'publish-script': (payload) => publishScript.process(payload.job_id),
       'manual-video': (payload) => manualCreateVideoProject.process(payload.job_id),
-      'draft-script': (payload) => draftScript.execute(payload),
+      'draft-script': draftScriptHandler({
+        draftScript,
+        repository,
+        retry: resolveDraftRetry(draftRetry),
+        logger,
+        getQueue: () => jobQueue,
+      }),
     },
     // With the optional n8n trigger enabled, n8n owns the notification
     // workflow. Completion events stay small and contain no article or secret

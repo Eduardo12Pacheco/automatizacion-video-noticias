@@ -141,6 +141,15 @@ LLM_TIMEOUT_MS=300000
 Ollama también expone un endpoint compatible con OpenAI, así que `LLM=openai` con
 `OPENAI_BASE_URL=http://localhost:11434/v1` funciona sin clave.
 
+Si el modelo falla de forma temporal (proveedor saturado o un guion fuera del rango de
+120–350 palabras), el job de guion se reintenta solo. Al agotar los intentos queda como
+fallido con el último error, en lugar de quedar pendiente para siempre:
+
+```sh
+DRAFT_RETRY_MAX_ATTEMPTS=3     # intentos totales por guion
+DRAFT_RETRY_DELAY_MS=15000     # espera antes de cada reintento
+```
+
 Cómo probarlo:
 
 ```sh

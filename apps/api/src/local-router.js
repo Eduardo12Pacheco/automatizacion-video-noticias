@@ -130,9 +130,13 @@ export function createLocalRouter({
   readModels = null,
   useCases = {},
   jobQueue = null,
+  logger = console,
 } = {}) {
   if (!repository) throw new Error('repository is required');
   const models = readModels || buildReadModels({ repository });
+  const logDraftFailure = (idNoticia) => (error) => {
+    logger?.error?.('draft-script failed', { id_noticia: idNoticia, error: String(error?.message || error) });
+  };
 
   function matches(pathname = '') {
     return ROUTES.includes(normalizeLocalWorkflowPath(pathname));
@@ -245,10 +249,10 @@ export function createLocalRouter({
             try {
               jobQueue.enqueue('draft-script', { id_noticia: result.id_noticia });
             } catch {
-              void useCases.draftScript.execute({ id_noticia: result.id_noticia }).catch(() => {});
+              void useCases.draftScript.execute({ id_noticia: result.id_noticia }).catch(logDraftFailure(result.id_noticia));
             }
           } else if (useCases.draftScript) {
-            void useCases.draftScript.execute({ id_noticia: result.id_noticia }).catch(() => {});
+            void useCases.draftScript.execute({ id_noticia: result.id_noticia }).catch(logDraftFailure(result.id_noticia));
           }
         }
         return json(200, result);
